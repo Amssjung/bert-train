@@ -1,0 +1,31 @@
+# ---- 训练产物与模型权重（体积大，且可复现，不进仓库）----
+saved/
+models/
+bert-base-chinese/
+*.bin
+*.pt
+*.pth
+*.pkl
+*.joblib
+*.h5
+*.onnx
+*.ckpt
+*.safetensors
+
+# ---- 数据（原始与预处理后的语料）----
+data/
+*.csv
+*.jsonl
+
+# ---- Python / 编辑器缓存 ----
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# ---- 日志与临时文件 ----
+*.log
+*.tmp
