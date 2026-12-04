@@ -64,14 +64,14 @@ def review_sheet(frame, suspects):
     return sheet
 
 
-def main():
+def main(argv=None):
     conf = Config()
     parser = argparse.ArgumentParser(description='Cross-validated LR: score spread and suspected label errors')
     parser.add_argument('--style', action='store_true', help='add the handcrafted style features')
     parser.add_argument('--all-splits', action='store_true',
                         help='also include test and write label_review.csv for a manual label audit; '
                              'the CV scores then cover test, so do not use them to pick models')
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     names = ('train', 'val', 'test') if args.all_splits else ('train', 'val')
     try:
         paths = require_splits(*names)

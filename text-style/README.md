@@ -51,7 +51,7 @@ cd ../03-fasttext && python fasttext_baseline.py
 zh.csv 的新闻、科技、口语三类混了不少来源不对的句子（例如联合国文件的句子标成口语、对话标成科技），这部分错误模型学不会，也是测试集 F1 的上限。
 
 ```bash
-cd 02-baseline && python cv_diagnose.py --all-splits   # 对全部 7411 条做交叉验证，写 models/label_review.csv（约 400 条）
+cd 02-baseline && python label_review.py   # 同 cv_diagnose.py --all-splits：对全部 7411 条做交叉验证，写 models/label_review.csv（约 400 条）
 ```
 
 1. 打开 `label_review.csv`，逐条判断：标签对就留空；标错就在 `new_label` 填正确标签；两类都说得通、或者太短判断不了（如“泰勒”“战斗”）填 `drop`
