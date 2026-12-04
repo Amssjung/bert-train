@@ -45,22 +45,30 @@ class Predictor:
         当前能用的后端：文件都在才列出来
         """
         found = {'bert': f'MacBERT fp32 ({self.run.name}, {self.device.type})'}
-        if (COMPRESSION_DIR / f'{self.run.name}-int8.pt').exists():
-            found['bert-int8'] = f'MacBERT int8 dynamic quantization ({self.run.name}, cpu)'
+        quantized = COMPRESSION_DIR / f'{self.run.name}-int8.pt'
+        if quantized.exists():
+            scheme = read_json(quantized.with_suffix('.json')).get('scheme', 'all')
+            found['bert-int8'] = f'MacBERT int8 dynamic quantization, {scheme} ({self.run.name}, cpu)'
         student = best_student_dir()
         if student is not None:
             found['bilstm'] = f'BiLSTM student ({student.name}, {self.device.type})'
         if ENSEMBLE_FILE.exists() and LINEAR_MODEL_PATH.exists():
-            weight = read_json(ENSEMBLE_FILE)['weight']
-            found['ensemble'] = f'MacBERT x {weight:.2f} + TF-IDF LR x {1 - weight:.2f}'
+            ensemble = read_json(ENSEMBLE_FILE)
+            seeds = len(ensemble.get('runs', [ensemble['run']]))
+            weight = ensemble['weight']
+            found['ensemble'] = f'MacBERT {seeds} seeds x {weight:.2f} + TF-IDF LR x {1 - weight:.2f}'
         return found
+
+    def _bert(self, path):
+        model, tokenizer = load_run(path, self.device)
+        settings = run_settings(path)
+        return lambda texts: predict_proba(model, tokenizer, texts, settings, self.device)
 
     def _load(self, backend):
         if backend in self.cache:
             return self.cache[backend]
         if backend == 'bert':
-            model, tokenizer = load_run(self.run, self.device)
-            fn = lambda texts: predict_proba(model, tokenizer, texts, self.settings, self.device)
+            fn = self._bert(self.run)
         elif backend == 'bert-int8':
             model, tokenizer = load_quantized(self.run, COMPRESSION_DIR / f'{self.run.name}-int8.pt')
             fn = lambda texts: predict_proba(model, tokenizer, texts, self.settings, 'cpu')
@@ -68,10 +76,13 @@ class Predictor:
             model, tokenizer, spec = load_student(best_student_dir(), self.device)
             fn = lambda texts: student_proba(model, tokenizer, texts, spec, self.device)
         elif backend == 'ensemble':
-            bert = self._load('bert')
+            ensemble = read_json(ENSEMBLE_FILE)
+            names = ensemble.get('runs', [ensemble['run']])
+            berts = [self._load('bert') if name == self.run.name else self._bert(RUNS_DIR / name) for name in names]
             linear = load_linear()
-            weight = read_json(ENSEMBLE_FILE)['weight']
-            fn = lambda texts: weight * bert(texts) + (1 - weight) * linear_proba(linear, texts, self.labels)
+            weight = ensemble['weight']
+            fn = lambda texts: (weight * sum(bert(texts) for bert in berts) / len(berts)
+                                + (1 - weight) * linear_proba(linear, texts, self.labels))
         else:
             raise KeyError(backend)
         self.cache[backend] = fn

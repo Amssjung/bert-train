@@ -88,20 +88,47 @@ def load_run(path, device):
     return model, tokenizer
 
 
-def quantize_dynamic(model):
+def _is_ffn_output(name):
+    return name.endswith('output.dense') and 'attention' not in name
+
+
+# BERT 的 FFN 输出层（每层的 output.dense）激活值有少数极大的离群维度，
+# 整个张量共用一个 int8 缩放系数时其余维度几乎都被量化成 0，所以这些层最容易掉点
+QUANT_SCHEMES = {
+    'all': ('per_tensor', lambda name: True),
+    'per-channel': ('per_channel', lambda name: True),
+    'keep-ffn-out': ('per_channel', lambda name: not _is_ffn_output(name)),
+    'attention-only': ('per_channel', lambda name: 'attention' in name),
+}
+
+
+def quantize_dynamic(model, scheme='keep-ffn-out'):
     """
-    动态量化：Linear 层权重存成 int8，推理时激活值动态量化，只能在 CPU 上跑
+    动态量化：选中的 Linear 层权重存成 int8，推理时激活值动态量化，只能在 CPU 上跑
+    分类头始终保留 fp32，它只有几千个参数
     """
+    from torch.ao.quantization import default_dynamic_qconfig, per_channel_dynamic_qconfig
+
+    granularity, selected = QUANT_SCHEMES[scheme]
+    qconfig = per_channel_dynamic_qconfig if granularity == 'per_channel' else default_dynamic_qconfig
     model = model.to('cpu').eval()
-    return torch.ao.quantization.quantize_dynamic(model, {torch.nn.Linear}, dtype=torch.qint8)
+    spec = {
+        name: qconfig for name, module in model.named_modules()
+        if isinstance(module, torch.nn.Linear) and not name.startswith('classifier') and selected(name)
+    }
+    return torch.ao.quantization.quantize_dynamic(model, spec, dtype=torch.qint8)
 
 
 def load_quantized(path, quantized_path):
     """
-    量化模型的 state_dict 要装进同样量化过的结构里，所以先建 fp32 模型再量化再加载
+    量化模型的 state_dict 要装进同样量化过的结构里，所以先建 fp32 模型、按保存时的方案量化，再加载
+    方案记录在同名的 .json 里（quantize.py 写的）
     """
+    quantized_path = Path(quantized_path)
+    info = quantized_path.with_suffix('.json')
+    scheme = read_json(info).get('scheme', 'all') if info.exists() else 'all'
     model, tokenizer = load_run(path, 'cpu')
-    model = quantize_dynamic(model)
+    model = quantize_dynamic(model, scheme)
     model.load_state_dict(torch.load(quantized_path, map_location='cpu'))
     model.eval()
     return model, tokenizer
