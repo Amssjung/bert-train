@@ -5,15 +5,15 @@ import sys
 
 import pandas as pd
 from collections import Counter
-from .config import Config
+from config import Config
 from sklearn.model_selection import train_test_split
 
+from common.io import read_labels
+
 conf = Config()
-# 取实际标签存入集合
-KNOWN_LABELS = set([line.strip() for line in open(conf.class_path, 'r', encoding='utf-8').readlines()])
 
 
-def load_raw(path):
+def load_raw(path, known_labels):
     """
     取数据
     :param path: 数据路径
@@ -24,7 +24,7 @@ def load_raw(path):
         # newline=''是让python不要改换行符表示
         first = next(csv.reader(f))  # 读取第一行
     label = first[1].strip() if len(first) > 1 else ''  # 取到第一行的标签
-    if label in KNOWN_LABELS:  # 如果第一行标签是真实标签，就开始读取
+    if label in known_labels:  # 如果第一行标签是真实标签，就开始读取
         frame = pd.read_csv(
             path,
             header=None,  # 没有表头
@@ -154,6 +154,11 @@ def profile_payload(raw, cleaned, clean_stats, parts):
         },
         "length_by_label": length_by_label(cleaned).to_dict(orient="records"),
         # 长度表变成字典形式
+        "share_longer_than": {
+            str(limit): float((cleaned["text_length"] > limit).mean())
+            for limit in (126, 254, 510)
+        },
+        # 126/254/510 是 max_length 128/256/512 去掉 [CLS] [SEP] 后能放下的字数
         "split_sizes": {
             "train": int(len(train)),
             "val": int(len(val)),
@@ -183,7 +188,7 @@ def write_outputs(conf, cleaned, conflicts, parts, payload):
     )  # 把profile_payload返回的字典写成json保存
 
 
-def print_report(raw, cleaned, clean_stats, payload):
+def print_report(raw, cleaned, clean_stats, payload, labels):
     """
     打印数据
     """
@@ -219,11 +224,14 @@ def print_report(raw, cleaned, clean_stats, payload):
         for row in preview.itertuples(index=False):
             snippet = row.text[:40].replace("\n", " ")
             print(f"  {row.label}\t{row.text_length}\t{snippet}")
+    print("\nShare of texts longer than the BERT budget (Chinese BERT is roughly one token per character):")
+    for limit, share in payload["share_longer_than"].items():
+        print(f"  > {limit} chars: {share:.2%}")
     print("\nStratified split (seed 42, 8:1:1):")
     for name in ("train", "val", "test"):
         counts = payload["split_counts"][name]
         size = payload["split_sizes"][name]
-        detail = ", ".join(f"{label} {counts.get(label, 0)}" for label in ("ecomm", "news", "tech", "spoken"))
+        detail = ", ".join(f"{label} {counts.get(label, 0)}" for label in labels)
         print(f"  {name}: {size} ({detail})")
 
 
@@ -236,9 +244,14 @@ def main():
         print(f'Missing data file: {path}', file=sys.stderr)
         print('Put zh.csv there. A header row is optional.', file=sys.stderr)
         return 1
-    raw = load_raw(path)
+    try:
+        labels = read_labels(conf.class_path)
+    except FileNotFoundError as error:
+        print(error, file=sys.stderr)
+        return 1
+    raw = load_raw(path, set(labels))
     cleaned, conflicts, clean_stats = clean(raw)
-    unknown = sorted(set(cleaned['label']) - KNOWN_LABELS)
+    unknown = sorted(set(cleaned['label']) - set(labels))
     # 清洗后的标签与真实标签做集合减法，看有没有没见过的标签，sorted排成列表
     if unknown:
         print(f'Unexpected labels: {unknown}', file=sys.stderr)
@@ -246,7 +259,7 @@ def main():
     parts = split_frame(cleaned, conf)
     payload = profile_payload(raw, cleaned, clean_stats, parts)
     write_outputs(conf, cleaned, conflicts, parts, payload)
-    print_report(raw, cleaned, clean_stats, payload)
+    print_report(raw, cleaned, clean_stats, payload, labels)
     print(f"\nWrote splits under {conf.processed_dir}")
     return 0
 
