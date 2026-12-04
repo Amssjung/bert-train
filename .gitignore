@@ -38,4 +38,6 @@ Thumbs.db
 
 # ---- 本地模型目录 ----
 chinese-macbert-base/
+chinese-macbert-large/
 bert-base-chinese/
+*.npy
