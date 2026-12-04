@@ -1,4 +1,5 @@
 import argparse
+import shutil
 import sys
 import time
 
@@ -152,7 +153,9 @@ def main():
     output = conf.runs_dir / run_name
     print(f'Run {run_name}: {model_dir} on {device}, train {len(train)}, val {len(val)}')
     metrics, probs = fine_tune(model, tokenizer, train, val, labels, conf, device)
-    output.mkdir(parents=True, exist_ok=True)
+    if output.exists():
+        shutil.rmtree(output)  # 同名重训时删掉旧的 test_metrics.json 等，否则 summarize.py 会显示旧分数
+    output.mkdir(parents=True)
     model.save_pretrained(output)
     tokenizer.save_pretrained(output)
     settings = {key: getattr(conf, key) for key in TUNABLE}
