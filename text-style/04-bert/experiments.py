@@ -13,7 +13,11 @@ PRESETS = {
     'ls': ['--epochs', '5', '--patience', '2', '--max-length', '256', '--truncation', 'head_tail',
            '--fgm-epsilon', '1.0', '--label-smoothing', '0.1'],
     'large': ['--epochs', '5', '--patience', '2', '--max-length', '256', '--truncation', 'head_tail',
-              '--fgm-epsilon', '1.0', '--model-path', 'hfl/chinese-macbert-large', '--lr', '1e-5'],
+              '--fgm-epsilon', '1.0', '--label-smoothing', '0.1',
+              '--model-path', 'hfl/chinese-macbert-large', '--lr', '1e-5'],
+    # 3 层的小模型，给 CPU 部署用；和 05 的 BiLSTM 学生比
+    'rbt3': ['--epochs', '5', '--patience', '2', '--max-length', '256', '--truncation', 'head_tail',
+             '--fgm-epsilon', '1.0', '--label-smoothing', '0.1', '--model-path', 'hfl/rbt3', '--lr', '5e-5'],
 }
 
 
