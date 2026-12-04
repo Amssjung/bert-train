@@ -359,7 +359,7 @@ train,关于我们的科学发展，你们国家控制媒体不会告诉你们�
 train,立即抢购名 一年只换不修,spoken,news,0.18142455447307804,ecomm
 train,o 不重视创新。,news,spoken,0.18188365314751084,drop
 train,宝宝椅设计一定要漂亮,spoken,ecomm,0.18216991487655415,ecomm
-train,#NAME?,tech,spoken,0.18265968692337348,spoken
+train,-摩西先生 -路易斯先生 我是摩西,tech,spoken,0.18265968692337348,spoken
 train,刘易斯·卡洛尔,tech,news,0.1829202347029752,drop
 train,Wikipedia:优良条目/安地斯神鹰,news,tech,0.1829942751250773,drop
 train,SBC：蓝灯呼吸、AAC：青灯呼吸、apt X HD：黄灯呼吸,spoken,tech,0.18303167099260037,tech
