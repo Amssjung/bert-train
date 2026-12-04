@@ -35,3 +35,7 @@ Thumbs.db
 .env.*
 *.key
 *.pem
+
+# ---- 本地模型目录 ----
+chinese-macbert-base/
+bert-base-chinese/
