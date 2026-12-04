@@ -31,11 +31,7 @@ GPU 训练请先按 [PyTorch 官网](https://pytorch.org/get-started/locally/) �
 - `zh.csv`：两列，文本和标签，有没有表头都可以
 - `class.txt`：一行一个标签，顺序就是标签编号
 
-`data/` 和 `*.csv` 在 `.gitignore` 里。要把数据提交进仓库，需要强制添加：
-
-```bash
-git add -f text-style/01-data/data/zh.csv text-style/01-data/data/class.txt
-```
+`zh.csv`、`class.txt` 和人工改标文件 `label_fixes.csv` 进仓库；`prepare.py` 生成的切分文件不进仓库，重新运行就能得到。
 
 ## 运行顺序
 
@@ -43,13 +39,27 @@ git add -f text-style/01-data/data/zh.csv text-style/01-data/data/class.txt
 
 ```bash
 cd 01-data && python prepare.py            # 清洗、切分，打印长度分布和超出 128/256/512 的比例
-cd ../02-baseline && python linear.py      # LR 验证集结果；--no-style 只用 TF-IDF，用来看风格特征有没有用
+cd ../02-baseline && python linear.py      # 字 n-gram TF-IDF + LR；--style 加 13 个手工风格特征（在 zh.csv 上反而低 1 个点）
 python cv_diagnose.py                      # 5 折交叉验证：F1 的波动范围、最常混淆的类别、疑似错标样本
 cd ../03-fasttext && python fasttext_baseline.py
 ```
 
 `cv_diagnose.py` 会写 `02-baseline/models/suspected_label_errors.csv`：模型在没见过某条样本时，给它的标注标签的概率低于 0.1。
-优先人工看这些样本，如果大部分确实标错了，先修数据比调模型更有效。
+
+### 修标签（可选，但这份数据最值得做）
+
+zh.csv 的新闻、科技、口语三类混了不少来源不对的句子（例如联合国文件的句子标成口语、对话标成科技），这部分错误模型学不会，也是测试集 F1 的上限。
+
+```bash
+cd 02-baseline && python cv_diagnose.py --all-splits   # 对全部 7411 条做交叉验证，写 models/label_review.csv（约 400 条）
+```
+
+1. 打开 `label_review.csv`，逐条判断：标签对就留空；标错就在 `new_label` 填正确标签；两类都说得通、或者太短判断不了（如“泰勒”“战斗”）填 `drop`
+2. 判断时只看文本和类别定义，不要参考 `predicted` 列，否则会把模型的偏见写进标签
+3. 另存为 `01-data/data/label_fixes.csv`（Excel 里选“CSV UTF-8”），重新运行 `prepare.py`
+4. 改标在切分之后进行：train/val/test 还是原来那些样本，原始测试集另存为 `test_original.csv`
+
+改过之后从第 1 步重新训练。汇报结果时两个分数都写：`python evaluate.py`（改标后的测试集）和 `python evaluate.py --split test_original`（原始测试集）。
 
 ### 第 1 步：BERT 实验（GPU）
 
@@ -60,17 +70,18 @@ cd 04-bert
 python experiments.py base sched len256 fgm ls --seeds 42 43 44   # 每个预设 3 个种子
 python summarize.py                                               # 按验证集均值选最好的，写 models/best_run.txt
 python evaluate.py                                                # 测试集：F1、95% 置信区间、错例 test_errors.csv
-python ensemble.py                                                # 在验证集上搜 BERT 与 LR 的融合权重
+python ensemble.py                                                # 最好那组的几个种子取平均，再在验证集上搜和 LR 的融合权重
 ```
 
 | 预设 | 在上一行基础上的改动 |
 | --- | --- |
 | `base` | 原来的设置：128 字、只截开头、4 轮、patience 1、类别权重 |
 | `sched` | 5 轮、patience 2，学习率能衰减下来 |
-| `len256` | max_length 256，超长文本保留开头一半 + 结尾一半 |
+| `len256` | max_length 256，超长文本保留开头一半 + 结尾一半（zh.csv 只有 1.1% 超过 126 字，影响很小） |
 | `fgm` | FGM 对抗训练，epsilon 1.0 |
 | `ls` | label smoothing 0.1（诊断发现标签噪声多时有用） |
-| `large` | 换 `hfl/chinese-macbert-large`，lr 1e-5（需要约 16GB 显存） |
+| `large` | 在 `ls` 的基础上换 `hfl/chinese-macbert-large`，lr 1e-5（需要约 16GB 显存） |
+| `rbt3` | 在 `ls` 的基础上换 3 层的 `hfl/rbt3`，lr 5e-5，给 CPU 部署用 |
 
 单独跑一次也可以：`python train.py --name mytry --max-length 256 --truncation head_tail --fgm-epsilon 1.0`，所有参数见 `python train.py -h`。
 
@@ -80,10 +91,19 @@ python ensemble.py                                                # 在验证集
 
 ```bash
 cd 05-model-compression
-python quantize.py              # int8 动态量化（CPU 推理）
+python quantize.py              # 在验证集上比较 4 种 int8 量化方案，保留掉点最少里最快的
 python distill.py --mode soft   # BiLSTM 学生；--mode label 是不蒸馏的对照，--mode hard 是老师案例的硬标签做法
-python benchmark.py             # 测试集 F1、模型大小、CPU 单条延迟，并给出是否值得用压缩模型
+python benchmark.py --extra-runs rbt3-s42   # 测试集 F1、模型大小、CPU 单条延迟，并给出是否值得用压缩模型
 ```
+
+| 量化方案 | 哪些 Linear 层存 int8 |
+| --- | --- |
+| `all` | 全部，整层一个缩放系数（第一版的做法，在 MacBERT 上掉了 6.8 个点） |
+| `per-channel` | 全部，每个输出通道一个缩放系数 |
+| `keep-ffn-out` | 每层 FFN 的输出层（`output.dense`）保留 fp32，其余按通道量化 |
+| `attention-only` | 只量化注意力里的层 |
+
+BERT 的 FFN 输出层有少数数值极大的激活维度，整层共用一个缩放系数时其余维度几乎都被量化成 0，这是第一版掉点的原因。
 
 `benchmark.py` 只在压缩模型的 Macro-F1 下降不超过 `--tolerance`（默认 0.005）且 CPU 上快 1.2 倍以上时才推荐它。
 在 GPU 上部署时完整模型通常已经够快，压缩主要对 CPU 部署有意义。
