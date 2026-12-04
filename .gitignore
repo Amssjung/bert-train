@@ -1,4 +1,4 @@
-# ---- 训练产物与模型权重（体积大，且可复现，不进仓库）----
+﻿# ---- 璁粌浜х墿涓庢ā鍨嬫潈閲嶏紙浣撶Н澶э紝涓斿彲澶嶇幇锛屼笉杩涗粨搴擄級----
 saved/
 models/
 bert-base-chinese/
@@ -12,12 +12,9 @@ bert-base-chinese/
 *.ckpt
 *.safetensors
 
-# ---- 数据（原始与预处理后的语料）----
-data/
-*.csv
-*.jsonl
+# ---- 鏁版嵁锛堝師濮嬩笌棰勫鐞嗗悗鐨勮鏂欙級----
 
-# ---- Python / 编辑器缓存 ----
+# ---- Python / 缂栬緫鍣ㄧ紦瀛?----
 __pycache__/
 *.py[cod]
 .ipynb_checkpoints/
@@ -26,16 +23,16 @@ __pycache__/
 .DS_Store
 Thumbs.db
 
-# ---- 日志与临时文件 ----
+# ---- 鏃ュ織涓庝复鏃舵枃浠?----
 *.log
 *.tmp
 
-# ---- 密钥/环境变量 ----
+# ---- 瀵嗛挜/鐜鍙橀噺 ----
 .env
 .env.*
 *.key
 *.pem
 
-# ---- 本地模型目录 ----
+# ---- 鏈湴妯″瀷鐩綍 ----
 chinese-macbert-base/
 bert-base-chinese/
