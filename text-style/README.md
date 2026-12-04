@@ -59,6 +59,18 @@ cd 02-baseline && python label_review.py   # 同 cv_diagnose.py --all-splits：�
 3. 另存为 `01-data/data/label_fixes.csv`（Excel 里选“CSV UTF-8”），重新运行 `prepare.py`
 4. 改标在切分之后进行：train/val/test 还是原来那些样本，原始测试集另存为 `test_original.csv`
 
+Excel 会把以 `-`、`=`、`+`、`@` 开头的文本当成公式，存成 `#NAME?`；`prepare.py` 报 “match no text” 时先查这种行。
+
+**第二轮（BERT 交叉验证）**：第一轮用的 LR 抓不到 BERT 才看得出的错标。在第一轮改好、`prepare.py` 重跑之后：
+
+```bash
+cd 04-bert && python label_review_bert.py   # 5 折 × 3 轮 MacBERT，GPU 上大约是训练 5 个模型的时间
+```
+
+它在 train+val+test 上做交叉验证，把 BERT 判断和标注不一致、且没在 `label_fixes*.csv` 里出现过的行，按 `prob_of_label` 从低到高写进 `04-bert/models/label_review_bert.csv`。
+同样逐条填 `new_label`，另存为 `01-data/data/label_fixes_round2.csv`，重跑 `prepare.py`（它按文件名顺序读所有 `label_fixes*.csv`）。
+从上往下看，看不完的行删掉再保存：出现在复查表里的行下一轮都算看过。
+
 改过之后从第 1 步重新训练。汇报结果时两个分数都写：`python evaluate.py`（改标后的测试集）和 `python evaluate.py --split test_original`（原始测试集）。
 
 ### 第 1 步：BERT 实验（GPU）

@@ -17,7 +17,7 @@ bert-base-chinese/
 text-style/01-data/data/*
 !text-style/01-data/data/zh.csv
 !text-style/01-data/data/class.txt
-!text-style/01-data/data/label_fixes.csv
+!text-style/01-data/data/label_fixes*.csv
 
 # ---- Python / 编辑器缓存 ----
 __pycache__/

@@ -272,7 +272,7 @@ def print_report(raw, cleaned, clean_stats, payload, labels):
         print(f"  > {limit} chars: {share:.2%}")
     fixes = payload.get("label_fixes")
     if fixes:
-        print("\nLabel fixes from label_fixes.csv (applied after splitting, so every split keeps the same rows):")
+        print("\nLabel fixes from label_fixes*.csv (applied after splitting, so every split keeps the same rows):")
         for name, change in fixes.items():
             print(f"  {name}: {change['relabelled']} relabelled, {change['dropped']} dropped")
     print("\nStratified split (seed 42, 8:1:1):")
@@ -304,15 +304,18 @@ def main():
     if unknown:
         print(f'Unexpected labels: {unknown}', file=sys.stderr)
         return 1
-    try:
-        fixes = load_fixes(conf.fixes_path, labels)
-    except ValueError as error:
-        print(error, file=sys.stderr)
-        return 1
-    unmatched = len(set(fixes) - set(cleaned['text']))
-    if unmatched:
-        print(f'Warning: {unmatched} rows of label_fixes.csv match no text in zh.csv and are ignored. '
-              'If you edited it in Excel, save it as "CSV UTF-8".', file=sys.stderr)
+    fixes = {}
+    for fixes_path in conf.fixes_paths():
+        try:
+            round_fixes = load_fixes(fixes_path, labels)
+        except ValueError as error:
+            print(error, file=sys.stderr)
+            return 1
+        unmatched = len(set(round_fixes) - set(cleaned['text']))
+        if unmatched:
+            print(f'Warning: {unmatched} rows of {fixes_path.name} match no text in zh.csv and are ignored. '
+                  'Excel turns texts that start with - = + @ into #NAME?; fix those rows by hand.', file=sys.stderr)
+        fixes.update(round_fixes)  # 后一轮复查覆盖前一轮
     # 先按原标签切分再改标签：改标前后 test 是同一批样本，分数才能对比
     parts = split_frame(cleaned, conf)
     original_test = None
