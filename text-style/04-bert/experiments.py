@@ -1,6 +1,9 @@
 import argparse
 import subprocess
 import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
 
 # 每个预设都是在原始设置（config.py 默认值）上叠加的命令行参数
 # 从上往下逐项累加，这样每一行和上一行只差一个改动，分数变化能归因到这一项
@@ -30,9 +33,9 @@ def main():
     args, extra = parser.parse_known_args()
     for preset in args.presets:
         for seed in args.seeds:
-            command = [sys.executable, 'train.py', '--name', preset, '--seed', str(seed), *PRESETS[preset], *extra]
+            command = [sys.executable, str(HERE / 'train.py'), '--name', preset, '--seed', str(seed), *PRESETS[preset], *extra]
             print('\n$ ' + ' '.join(command), flush=True)
-            result = subprocess.run(command)
+            result = subprocess.run(command, cwd=HERE)
             if result.returncode != 0:
                 print(f'{preset} seed {seed} failed with exit code {result.returncode}', file=sys.stderr)
                 return result.returncode
