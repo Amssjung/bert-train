@@ -143,13 +143,24 @@ with compare:
     if report is None:
         st.info('还没有压缩对比结果。在 05-model-compression 里运行 `python benchmark.py` 后刷新。')
     else:
-        table = pd.DataFrame(report['rows']).rename(columns={
-            'model': '模型', 'test_macro_f1': '测试集 Macro-F1', 'f1_drop': 'F1 下降',
-            'size_mb': '大小 (MB)', 'cpu_latency_ms': 'CPU 单条延迟 (ms)', 'speedup': '加速比',
+        rows = report['rows']
+        table = pd.DataFrame({
+            '模型': [row['model'] for row in rows],
+            '测试集 Macro-F1': [f"{row['test_macro_f1']:.4f}" for row in rows],
+            'F1 下降': [f"{row['f1_drop']:.4f}" for row in rows],
+            '大小 (MB)': [f"{row['size_mb']:.1f}" for row in rows],
+            'CPU 单条延迟 (ms)': [f"{row['cpu_latency_ms']:.1f}" for row in rows],
+            '加速比': [f"{row['speedup']:.2f}x" for row in rows],
         })
-        st.dataframe(
-            table[['模型', '测试集 Macro-F1', 'F1 下降', '大小 (MB)', 'CPU 单条延迟 (ms)', '加速比']],
-            use_container_width=True,
-            hide_index=True,
-        )
-        st.write(report['verdict'])
+        st.caption(f"老师模型 {report['run']}，CPU 上逐条请求（batch=1）的延迟中位数")
+        st.dataframe(table, use_container_width=True, hide_index=True)
+        tolerance = report['tolerance']
+        good = [row for row in rows[1:] if row['f1_drop'] <= tolerance and row['speedup'] > 1.2]
+        if good:
+            pick = min(good, key=lambda row: row['cpu_latency_ms'])
+            st.success(
+                f"推荐 CPU 部署用 {pick['model']}：Macro-F1 只下降 {pick['f1_drop']:.4f}（容忍 {tolerance}），"
+                f"速度是完整模型的 {pick['speedup']:.1f} 倍，体积 {pick['size_mb']:.0f} MB。"
+            )
+        else:
+            st.warning(f'没有压缩模型能同时做到 F1 下降不超过 {tolerance} 且提速 1.2 倍以上，建议继续用完整模型。')
