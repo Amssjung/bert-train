@@ -1,4 +1,4 @@
-# ---- 训练产物与模型权重（体积大，且可复现，不进仓库）----
+﻿# ---- 训练产物与模型权重（体积大，且可复现，不进仓库）----
 saved/
 models/
 bert-base-chinese/
@@ -11,11 +11,12 @@ bert-base-chinese/
 *.onnx
 *.ckpt
 *.safetensors
+*.npy
 
-# ---- 数据（原始与预处理后的语料）----
-data/
-*.csv
-*.jsonl
+# ---- 数据：原始语料进仓库，text-style 由 prepare.py 生成的切分不进 ----
+text-style/01-data/data/*
+!text-style/01-data/data/zh.csv
+!text-style/01-data/data/class.txt
 
 # ---- Python / 编辑器缓存 ----
 __pycache__/
@@ -40,4 +41,3 @@ Thumbs.db
 chinese-macbert-base/
 chinese-macbert-large/
 bert-base-chinese/
-*.npy
