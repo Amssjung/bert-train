@@ -11,6 +11,7 @@ class Config:
         self.host = '127.0.0.1'
         self.port = 8090
         self.api_url = f'http://{self.host}:{self.port}'
+        self.web_dir = Path(__file__).resolve().parent / 'web' / 'dist'  # 打包好的前端页面
         self.default_backend = 'bert'
         self.max_batch = 256
         self.max_chars = 5000
@@ -21,7 +22,7 @@ class Config:
             'spoken': '口语',
         }
         self.examples = {
-            'ecomm': '亲，这款保温杯今天下单立减30元，还送杯套，包邮到家哦！库存不多，手慢无～',
+            'ecomm': '2024夏季新款冰丝阔腿裤女高腰垂感宽松显瘦直筒休闲拖地长裤',
             'news': '新华社北京3月5日电 国家统计局今天发布数据，一季度国内生产总值同比增长5.3%，经济运行开局良好。',
             'tech': '在 Kubernetes 集群中部署推理服务时，建议为每个 Pod 设置 GPU 资源上限，并通过 HPA 按 QPS 自动扩缩容。',
             'spoken': '哎你说咱周末去哪儿玩啊？我是真不想在家待着了，要不一块儿去吃火锅呗',
