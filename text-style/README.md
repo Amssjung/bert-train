@@ -11,7 +11,7 @@ text-style/
 ├── 03-fasttext/            fastText 基线
 ├── 04-bert/                MacBERT 微调、实验预设、汇总、测试集评估、与 LR 融合
 ├── 05-model-compression/   动态量化、BERT → BiLSTM 蒸馏、大小/延迟/F1 对比
-└── 06-app/                 predictor + Flask 接口 + Streamlit 页面
+└── 06-app/                 predictor + Flask 接口 + React 页面（web/）
 ```
 
 每个目录都是进去之后直接 `python xxx.py`，和课程案例一样。所有脚本只用 val 做选择，test 只在最后评估时用。
@@ -110,16 +110,28 @@ BERT 的 FFN 输出层有少数数值极大的激活维度，整层共用一个�
 
 ### 第 3 步：前端
 
-开两个终端：
-
 ```bash
 cd 06-app
-python api.py            # Flask 接口，http://127.0.0.1:8090
-streamlit run app.py     # 页面，浏览器打开终端里提示的地址
+python api.py            # 启动后打开 http://127.0.0.1:8090
 ```
 
-页面有三个标签页：单条识别（四类示例、概率条形图、耗时）、批量识别（上传带 `text` 列的 CSV，有 `label` 列时显示准确率和 Macro-F1，可下载结果）、模型对比（`benchmark.py` 的结果）。
-左侧可以切换 `bert`、`bert-int8`、`bilstm`、`ensemble`，只列出已经训练好的模型。`python api_test.py` 会把每个后端都请求一遍。
+`api.py` 同时提供预测接口（`/api/...`）和页面，页面是 `web/` 里的 React 项目，打包好的文件在 `web/dist`，已经提交进仓库，不装 Node 也能用。
+
+- **单条识别**：四类示例一键试，显示类别、置信度、每一类的概率和耗时，最近 8 条记录保存在浏览器里
+- **批量识别**：拖入 CSV（UTF-8 或 Excel 默认的 GBK 都行）或粘贴多行文本；有标注列时算准确率和 Macro-F1，可以只看判错或低置信的行，结果导出成 CSV
+- **模型表现**：当前模型的验证/测试分数和 95% 区间、各类 F1、混淆矩阵、训练曲线、压缩对比
+- 右上角切换浅色/深色；页面上方可以切换 `BERT`、`融合`、`BERT int8`、`BiLSTM`，只列出已经训练好的模型
+
+`python api_test.py` 会把每个后端都请求一遍。
+
+改页面需要 Node 20 以上：
+
+```bash
+cd 06-app/web
+npm install
+npm run dev              # 开发模式 http://127.0.0.1:5317，接口转发到 8090，要先开着 api.py
+npm run build            # 改完后重新打包到 web/dist，api.py 用的是这里
+```
 
 ## 和原版相比修掉的问题
 
