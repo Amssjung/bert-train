@@ -17,7 +17,7 @@ class Config:
         self.ngram_range = (2, 4)
         self.min_df = 2
         self.max_features = 50000
-        self.style_features = True
         self.C = 4.0
         self.cv_folds = 5
         self.suspect_threshold = 0.1
+        self.review_threshold = 0.2  # --all-splits 的人工复查表放宽一些，大约 5% 的样本

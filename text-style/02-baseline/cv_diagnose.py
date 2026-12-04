@@ -12,7 +12,7 @@ from common.linear import linear_proba
 from common.metrics import metrics_from_probs, print_metrics, top_confusions
 
 
-def out_of_fold_probs(frame, labels, conf, style_features):
+def out_of_fold_probs(frame, labels, conf, style_features=False):
     """
     K 折交叉验证：每条样本的概率都来自没见过它的模型
     返回每折的 Macro-F1 和全体样本的 out-of-fold 概率
@@ -52,26 +52,58 @@ def suspected_label_errors(frame, probs, labels, threshold):
     return suspects.sort_values('prob_of_label').reset_index(drop=True)
 
 
+def review_sheet(frame, suspects):
+    """
+    人工复查用的表：在 new_label 列填正确标签，填 drop 表示有歧义、删掉，留空表示原标签没问题
+    存成 01-data/data/label_fixes.csv 后，prepare.py 会按它改标签
+    """
+    split_of = dict(zip(frame['text'], frame['split']))
+    sheet = suspects[['text', 'label', 'predicted', 'prob_of_label']].copy()
+    sheet.insert(0, 'split', [split_of[text] for text in sheet['text']])
+    sheet['new_label'] = ''
+    return sheet
+
+
 def main():
     conf = Config()
-    parser = argparse.ArgumentParser(description='Cross-validated LR on train+val: score spread and suspected label errors')
-    parser.add_argument('--no-style', action='store_true')
+    parser = argparse.ArgumentParser(description='Cross-validated LR: score spread and suspected label errors')
+    parser.add_argument('--style', action='store_true', help='add the handcrafted style features')
+    parser.add_argument('--all-splits', action='store_true',
+                        help='also include test and write label_review.csv for a manual label audit; '
+                             'the CV scores then cover test, so do not use them to pick models')
     args = parser.parse_args()
+    names = ('train', 'val', 'test') if args.all_splits else ('train', 'val')
     try:
-        train_path, val_path = require_splits('train', 'val')
+        paths = require_splits(*names)
         labels = read_labels()
     except FileNotFoundError as error:
         print(error, file=sys.stderr)
         return 1
-    frame = pd.concat([load_split(train_path), load_split(val_path)], ignore_index=True)
-    print(f'{conf.cv_folds}-fold CV on train+val ({len(frame)} rows). test.csv is not used.\n')
-    scores, probs = out_of_fold_probs(frame, labels, conf, style_features=not args.no_style)
+    frame = pd.concat([load_split(path).assign(split=name) for name, path in zip(names, paths)], ignore_index=True)
+    scope = '+'.join(names)
+    note = 'test is included for the label audit only' if args.all_splits else 'test.csv is not used'
+    print(f'{conf.cv_folds}-fold CV on {scope} ({len(frame)} rows). {note}.\n')
+    scores, probs = out_of_fold_probs(frame, labels, conf, style_features=args.style)
     metrics = metrics_from_probs(frame['label'], probs, labels)
     print(f'\nMacro-F1 across folds: mean {np.mean(scores):.4f}, std {np.std(scores):.4f}, '
           f'min {np.min(scores):.4f}, max {np.max(scores):.4f}')
-    print_metrics(metrics, heading='Out-of-fold predictions (train+val)')
-    suspects = suspected_label_errors(frame, probs, labels, conf.suspect_threshold)
+    print_metrics(metrics, heading=f'Out-of-fold predictions ({scope})')
+    threshold = conf.review_threshold if args.all_splits else conf.suspect_threshold
+    suspects = suspected_label_errors(frame, probs, labels, threshold)
     conf.model_dir.mkdir(parents=True, exist_ok=True)
+    share = len(suspects) / max(1, len(frame))
+    print(f'\nSuspected label errors (prob of given label < {threshold}): '
+          f'{len(suspects)} rows ({share:.2%})')
+    if len(suspects):
+        print(suspects.head(15).to_string(index=False, max_colwidth=40))
+    if args.all_splits:
+        sheet = review_sheet(frame, suspects)
+        review_path = conf.model_dir / 'label_review.csv'
+        sheet.to_csv(review_path, index=False, encoding='utf-8-sig')
+        print('\nSuspects per split: ' + ', '.join(f'{name} {int((sheet["split"] == name).sum())}' for name in names))
+        print(f'Saved {review_path}')
+        print('Fill new_label (a label, or drop), save it as 01-data/data/label_fixes.csv and rerun prepare.py.')
+        return 0
     suspects_path = conf.model_dir / 'suspected_label_errors.csv'
     suspects.to_csv(suspects_path, index=False, encoding='utf-8-sig')
     write_json(conf.model_dir / 'cv_summary.json', {
@@ -82,11 +114,6 @@ def main():
         'top_confusions': top_confusions(metrics, k=10),
         'suspected_label_errors': int(len(suspects)),
     })
-    share = len(suspects) / max(1, len(frame))
-    print(f'\nSuspected label errors (prob of given label < {conf.suspect_threshold}): '
-          f'{len(suspects)} rows ({share:.2%})')
-    if len(suspects):
-        print(suspects.head(15).to_string(index=False, max_colwidth=40))
     print(f'\nSaved {suspects_path}')
     return 0
 

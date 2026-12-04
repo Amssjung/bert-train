@@ -31,7 +31,8 @@ def main():
     conf = Config()
     parser = argparse.ArgumentParser(description='Score a saved run on the test (or val) split')
     parser.add_argument('--run', default=None, help='run folder name under models/; default is models/best_run.txt')
-    parser.add_argument('--split', choices=('test', 'val'), default='test')
+    parser.add_argument('--split', choices=('test', 'val', 'test_original'), default='test',
+                        help='test_original is the test split before label_fixes.csv, written by prepare.py')
     args = parser.parse_args()
     try:
         (split_path,) = require_splits(args.split)

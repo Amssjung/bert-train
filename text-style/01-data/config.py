@@ -12,6 +12,7 @@ class Config:
         self.processed_dir = self.base_dir / 'data'
         self.data_path = str(self.processed_dir / 'zh.csv')
         self.class_path = str(self.processed_dir / 'class.txt')
+        self.fixes_path = self.processed_dir / 'label_fixes.csv'  # 人工复查后的改标，可选
         self.seed = 42
         self.holdout_ratio = 0.2
         self.val_within_holdout = 0.5

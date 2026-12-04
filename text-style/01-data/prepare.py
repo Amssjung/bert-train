@@ -125,6 +125,44 @@ def split_frame(frame, conf):
     )
 
 
+def load_fixes(path, labels):
+    """
+    读人工复查结果：text 列定位样本，new_label 填新标签或 drop，空着的行不改
+    Excel 另存时可能存成 GBK，所以 UTF-8 读不了再试 GBK
+    """
+    if not path.exists():
+        return {}
+    try:
+        sheet = pd.read_csv(path, encoding='utf-8-sig', dtype=str)
+    except UnicodeDecodeError:
+        sheet = pd.read_csv(path, encoding='gbk', dtype=str)
+    if not {'text', 'new_label'} <= set(sheet.columns):
+        raise ValueError(f'{path} needs the columns text and new_label')
+    sheet = sheet.fillna('')
+    sheet['text'] = sheet['text'].str.strip()
+    sheet['new_label'] = sheet['new_label'].str.strip()
+    sheet = sheet[sheet['new_label'] != '']
+    invalid = sorted(set(sheet['new_label']) - set(labels) - {'drop'})
+    if invalid:
+        raise ValueError(f'{path} has unknown new_label values {invalid}; use one of {labels} or drop')
+    return dict(zip(sheet['text'], sheet['new_label']))
+
+
+def apply_fixes(frame, fixes):
+    """
+    改标签或删行，返回改后的数据和改动数量
+    """
+    if not fixes:
+        return frame, {'relabelled': 0, 'dropped': 0}
+    new = frame['text'].map(fixes)
+    dropped = new == 'drop'
+    relabelled = new.notna() & ~dropped & (new != frame['label'])
+    fixed = frame.copy()
+    fixed.loc[relabelled, 'label'] = new[relabelled]
+    fixed = fixed.loc[~dropped].reset_index(drop=True)
+    return fixed, {'relabelled': int(relabelled.sum()), 'dropped': int(dropped.sum())}
+
+
 def _counts(frame):
     """
     :param frame:数据集
@@ -172,11 +210,16 @@ def profile_payload(raw, cleaned, clean_stats, parts):
     }
 
 
-def write_outputs(conf, cleaned, conflicts, parts, payload):
+def write_outputs(conf, cleaned, conflicts, parts, payload, original_test=None):
     conf.processed_dir.mkdir(parents=True, exist_ok=True)
     columns = ['text', 'label']
     cleaned[columns].to_csv(conf.processed_dir / 'clean.csv', index=False)
     train, val, test = parts
+    original_path = conf.processed_dir / 'test_original.csv'
+    if original_test is not None:
+        original_test[columns].to_csv(original_path, index=False)
+    elif original_path.exists():
+        original_path.unlink()
     train[columns].to_csv(conf.processed_dir / "train.csv", index=False)
     val[columns].to_csv(conf.processed_dir / "val.csv", index=False)
     test[columns].to_csv(conf.processed_dir / "test.csv", index=False)
@@ -227,6 +270,11 @@ def print_report(raw, cleaned, clean_stats, payload, labels):
     print("\nShare of texts longer than the BERT budget (Chinese BERT is roughly one token per character):")
     for limit, share in payload["share_longer_than"].items():
         print(f"  > {limit} chars: {share:.2%}")
+    fixes = payload.get("label_fixes")
+    if fixes:
+        print("\nLabel fixes from label_fixes.csv (applied after splitting, so every split keeps the same rows):")
+        for name, change in fixes.items():
+            print(f"  {name}: {change['relabelled']} relabelled, {change['dropped']} dropped")
     print("\nStratified split (seed 42, 8:1:1):")
     for name in ("train", "val", "test"):
         counts = payload["split_counts"][name]
@@ -256,9 +304,31 @@ def main():
     if unknown:
         print(f'Unexpected labels: {unknown}', file=sys.stderr)
         return 1
+    try:
+        fixes = load_fixes(conf.fixes_path, labels)
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return 1
+    unmatched = len(set(fixes) - set(cleaned['text']))
+    if unmatched:
+        print(f'Warning: {unmatched} rows of label_fixes.csv match no text in zh.csv and are ignored. '
+              'If you edited it in Excel, save it as "CSV UTF-8".', file=sys.stderr)
+    # 先按原标签切分再改标签：改标前后 test 是同一批样本，分数才能对比
     parts = split_frame(cleaned, conf)
+    original_test = None
+    fix_stats = {}
+    if fixes:
+        original_test = parts[2]
+        fixed_parts = []
+        for name, part in zip(('train', 'val', 'test'), parts):
+            part, fix_stats[name] = apply_fixes(part, fixes)
+            fixed_parts.append(part)
+        parts = tuple(fixed_parts)
+        cleaned, _ = apply_fixes(cleaned, fixes)
     payload = profile_payload(raw, cleaned, clean_stats, parts)
-    write_outputs(conf, cleaned, conflicts, parts, payload)
+    if fixes:
+        payload['label_fixes'] = fix_stats
+    write_outputs(conf, cleaned, conflicts, parts, payload, original_test)
     print_report(raw, cleaned, clean_stats, payload, labels)
     print(f"\nWrote splits under {conf.processed_dir}")
     return 0

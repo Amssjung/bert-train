@@ -14,7 +14,7 @@ from common.linear import linear_proba
 from common.metrics import metrics_from_probs, print_metrics
 
 
-def build_model(conf, style_features=True):
+def build_model(conf, style_features=False):
     """
     字符 2-4 gram 的 TF-IDF，可选再拼上 13 维风格特征，最后接 LR
     风格特征量纲不同，先标准化，否则 LR 的正则对它们不公平
@@ -45,7 +45,8 @@ def build_model(conf, style_features=True):
 
 def parse_args(conf):
     parser = argparse.ArgumentParser(description='TF-IDF + logistic regression baseline')
-    parser.add_argument('--no-style', action='store_true', help='only char n-gram TF-IDF, no style features')
+    parser.add_argument('--style', action='store_true',
+                        help='add the 13 handcrafted style features (lowered val Macro-F1 on zh.csv)')
     parser.add_argument('--C', type=float, default=conf.C, help='inverse regularization strength')
     return parser.parse_args()
 
@@ -62,17 +63,17 @@ def main():
         return 1
     train = load_split(train_path)
     val = load_split(val_path)
-    model = build_model(conf, style_features=not args.no_style)
+    model = build_model(conf, style_features=args.style)
     model.fit(train['text'], train['label'])
     probs = linear_proba(model, val['text'], labels)
     metrics = metrics_from_probs(val['label'], probs, labels)
-    metrics['style_features'] = not args.no_style
+    metrics['style_features'] = args.style
     metrics['C'] = conf.C
     conf.model_dir.mkdir(parents=True, exist_ok=True)
     joblib.dump(model, conf.model_path)
     write_json(conf.metrics_path, metrics)
     save_probs(conf.val_probs_path, probs)
-    title = 'TF-IDF' if args.no_style else 'TF-IDF + style features'
+    title = 'TF-IDF + style features' if args.style else 'TF-IDF'
     print_metrics(metrics, heading=f'Validation logistic regression ({title})')
     print(f'\nSaved model to {conf.model_path}')
     print(f'Saved metrics to {conf.metrics_path}')
