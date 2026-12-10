@@ -44,6 +44,9 @@ def require_splits(*names):
 
 
 def write_json(path, payload):
+    """
+    这里和下面就是转换json，保存概率
+    """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding='utf-8')

@@ -1,5 +1,7 @@
 # text-style：中文文本风格分类
 
+每个文件的逐行讲解在 [docs/](docs/README.md)。
+
 把一段中文分成 `ecomm`（电商）、`news`（新闻）、`tech`（科技）、`spoken`（口语）四类。
 目录按课程案例 01–06 的思路组织：数据 → 传统基线 → fastText → BERT → 模型压缩 → 前端。
 
@@ -104,7 +106,7 @@ python ensemble.py                                                # 最好那组
 ```bash
 cd 05-model-compression
 python quantize.py              # 在验证集上比较 4 种 int8 量化方案，保留掉点最少里最快的
-python distill.py --mode soft   # BiLSTM 学生；--mode label 是不蒸馏的对照，--mode hard 是老师案例的硬标签做法
+python distill.py --mode soft   # 可选。BiLSTM 学生；--mode label 是不蒸馏的对照，--mode hard 是老师案例的硬标签做法
 python benchmark.py --extra-runs rbt3-s42   # 测试集 F1、模型大小、CPU 单条延迟，并给出是否值得用压缩模型
 ```
 
@@ -119,6 +121,8 @@ BERT 的 FFN 输出层有少数数值极大的激活维度，整层共用一个�
 
 `benchmark.py` 只在压缩模型的 Macro-F1 下降不超过 `--tolerance`（默认 0.005）且 CPU 上快 1.2 倍以上时才推荐它。
 在 GPU 上部署时完整模型通常已经够快，压缩主要对 CPU 部署有意义。
+
+`distill.py` 先用 BERT 算一遍全部训练集的 logits，再训练最多 15 轮，显卡会长时间满载；笔记本上可以跳过，页面上只是少一个 BiLSTM 选项。
 
 ### 第 3 步：前端
 
@@ -144,6 +148,27 @@ npm install
 npm run dev              # 开发模式 http://127.0.0.1:5317，接口转发到 8090，要先开着 api.py
 npm run build            # 改完后重新打包到 web/dist，api.py 用的是这里
 ```
+
+## 结果
+
+测试集 Macro-F1。改标后的测试集比原始测试集少了被删掉的样本，所以两轮的行数不同；95% 区间约 ±0.02。
+
+| 阶段 | 模型 | 测试集 | Macro-F1 |
+| --- | --- | --- | --- |
+| 改标前 | base（原版设置） | 原始 742 行 | 0.9045 |
+| 改标前 | 多种子 + LR 融合 | 原始 742 行 | 0.9138 |
+| 第一轮改标（LR 复查，改 208 条、删 113 条） | fgm-s44 | 改标后 736 行 | 0.9114 |
+| 第二轮改标（BERT 复查） | fgm-s43 | 改标后 726 行 | 0.9459 |
+
+第二轮改标后的压缩对比（CPU，单条请求）：
+
+| 模型 | Macro-F1 | 大小 | 延迟 |
+| --- | --- | --- | --- |
+| bert-fp32（fgm-s43） | 0.9459 | 390 MB | 19.2 ms |
+| bert-int8（attention-only） | 0.9432 | 310 MB | 25.3 ms |
+| rbt3-s42 | 0.9254 | 147 MB | 6.3 ms |
+
+int8 不掉点，但单条请求的时间主要花在分词和 Python 上，CPU 上没有变快；rbt3 快 3 倍但低 2 个点。部署用完整的 fgm 模型。
 
 ## 和原版相比修掉的问题
 

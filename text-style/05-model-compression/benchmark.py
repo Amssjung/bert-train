@@ -14,6 +14,9 @@ from common.metrics import metrics_from_probs
 
 
 def file_mb(*paths):
+    """
+    加权重字节
+    """
     return sum(path.stat().st_size for path in paths if path.exists()) / 1024 / 1024
 
 
@@ -27,7 +30,7 @@ def candidates(conf, path, extra_runs=()):
     found.append(('bert-fp32', file_mb(*(path / name for name in WEIGHT_FILES)),
                   lambda texts, m=model, t=tokenizer: predict_proba(m, t, texts, settings, 'cpu')))
     qpath = quantized_path(conf, path.name)
-    if qpath.exists():
+    if qpath.exists():  # 这里和下面是能找到的模型都添进来
         qmodel, qtokenizer = load_quantized(path, qpath)
         scheme = read_json(qpath.with_suffix('.json')).get('scheme', 'all')
         found.append((f'bert-int8 ({scheme})', file_mb(qpath),
@@ -47,6 +50,10 @@ def candidates(conf, path, extra_runs=()):
 
 
 def main():
+    """
+    跟之前的几个main类似都是命令行定义，找文件路径，定义好用的变量，空列表，字典
+    拼凑流程，调用函数，需要保存的打分的打印的就调用common里的函数
+    """
     conf = Config()
     parser = argparse.ArgumentParser(description='Test Macro-F1, size and CPU latency of the full and compressed models')
     parser.add_argument('--run', default=None, help='teacher run under 04-bert/models; default is best_run.txt')

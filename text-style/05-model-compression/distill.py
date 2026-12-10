@@ -17,7 +17,7 @@ from common.metrics import metrics_from_probs, print_metrics
 
 MODES = {
     'label': '只用真实标签训练学生（不蒸馏，用来对照）',
-    'hard': '用老师的预测标签当目标（老师案例 hard_label_distillation 的做法）',
+    'hard': '用老师的预测标签当目标',
     'soft': 'alpha * 老师的软标签 KL 散度 + (1 - alpha) * 真实标签交叉熵',
 }
 
@@ -125,6 +125,7 @@ def main():
             optimizer.zero_grad()
             loss.backward()
             torch.nn.utils.clip_grad_norm_(student.parameters(), 5.0)
+            # 把参数的梯度按照L2范数裁到一下
             optimizer.step()
             total += loss.item()
         probs = student_proba(student, tokenizer, val['text'], spec, device, conf.eval_batch_size)

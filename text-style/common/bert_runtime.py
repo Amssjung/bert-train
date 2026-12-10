@@ -13,6 +13,11 @@ WEIGHT_FILES = ('pytorch_model.bin', 'model.safetensors')
 
 
 def _is_model_dir(folder):
+    """
+    看Bert里的东西有没有，WEIGHT_FILES里写了两个，我只导了一个，这个不影响
+    :param folder:
+    :return:
+    """
     has_config = (folder / 'config.json').exists() and (folder / 'vocab.txt').exists()
     has_weights = any((folder / name).exists() for name in WEIGHT_FILES)
     return has_config and has_weights
@@ -89,6 +94,11 @@ def load_run(path, device):
 
 
 def _is_ffn_output(name):
+    """
+    Bert里带attention的是前馈网络的线性变换和输出投影，看起来是线性层
+    但是不是FFN，这里要FFN，FFN才是我们要的线性层，不是前面的功能性变换
+    因为做量化只需要特定的层，这里对FFN层量化
+    """
     return name.endswith('output.dense') and 'attention' not in name
 
 
@@ -100,7 +110,7 @@ QUANT_SCHEMES = {
     'keep-ffn-out': ('per_channel', lambda name: not _is_ffn_output(name)),
     'attention-only': ('per_channel', lambda name: 'attention' in name),
 }
-
+# 这块涉及这个Bert内部构造
 
 def quantize_dynamic(model, scheme='keep-ffn-out'):
     """
@@ -111,6 +121,8 @@ def quantize_dynamic(model, scheme='keep-ffn-out'):
 
     granularity, selected = QUANT_SCHEMES[scheme]
     qconfig = per_channel_dynamic_qconfig if granularity == 'per_channel' else default_dynamic_qconfig
+    # 这里很抽象 前面解包完了后，四个方案只有per这个用per...另外三个用另一个，
+    # 至于为什么 这里很难说明白
     model = model.to('cpu').eval()
     spec = {
         name: qconfig for name, module in model.named_modules()
@@ -125,8 +137,12 @@ def load_quantized(path, quantized_path):
     方案记录在同名的 .json 里（quantize.py 写的）
     """
     quantized_path = Path(quantized_path)
-    info = quantized_path.with_suffix('.json')
+    info = quantized_path.with_suffix('.json')  # with_suffix是换后缀
     scheme = read_json(info).get('scheme', 'all') if info.exists() else 'all'
+    # 这里其实就是在调用的时候要确保你确实是做的量化对应你跑的方案结构，如果不匹配
+    # 那么就会报错，结构不同量化的方案也不同，如果你是一步一步顺下来，其实不要这边也可以
+    # baseline->fasttext或者别的或者不要->Bert->压缩（量化）
+    # 这个流程每次都是一步走下来，那么不用这部分也可以
     model, tokenizer = load_run(path, 'cpu')
     model = quantize_dynamic(model, scheme)
     model.load_state_dict(torch.load(quantized_path, map_location='cpu'))
@@ -134,7 +150,7 @@ def load_quantized(path, quantized_path):
     return model, tokenizer
 
 
-@torch.no_grad()
+@torch.no_grad()  # 跟with torch.no_grad()一样，这里装饰函数
 def predict_proba(model, tokenizer, texts, settings, device, batch_size=64):
     """
     批量预测，返回 (样本数, 类别数) 的概率矩阵
@@ -142,7 +158,7 @@ def predict_proba(model, tokenizer, texts, settings, device, batch_size=64):
     model.eval()
     outputs = []
     texts = list(texts)
-    for start in range(0, len(texts), batch_size):
+    for start in range(0, len(texts), batch_size):  # 后面都是调用函数，解包...
         encoded = encode_texts(tokenizer, texts[start:start + batch_size], **settings)
         encoded = {name: value.to(device) for name, value in encoded.items()}
         logits = model(**encoded).logits.float()

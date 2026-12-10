@@ -16,7 +16,9 @@ ENSEMBLE_FILE = RUNS_DIR / 'ensemble.json'
 
 def bert_probs(path, split, frame, conf):
     """
-    train.py 存了 val_probs.npy，evaluate.py 存了 test_probs.npy，有就直接读，没有再算
+    train.py 存了 val_probs.npy，
+    evaluate.py 存了 test_probs.npy，有就直接读，没有再算
+    其实就是提缓存
     """
     cached = path / f'{split}_probs.npy'
     if cached.exists():
@@ -30,7 +32,7 @@ def group_runs(group):
     """
     同一组实验的所有种子：models/<group>-s42、<group>-s43 ...
     """
-    pattern = re.compile(rf'{re.escape(group)}-s\d+')
+    pattern = re.compile(rf'{re.escape(group)}-s\d+')  #  正则
     runs = sorted(path for path in RUNS_DIR.iterdir() if pattern.fullmatch(path.name) and (path / 'config.json').exists())
     if not runs:
         raise FileNotFoundError(f'No runs named {group}-s<seed> under {RUNS_DIR}.')

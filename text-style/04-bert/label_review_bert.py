@@ -48,7 +48,7 @@ def reviewed_texts():
             sheet = pd.read_csv(path, encoding='utf-8-sig', dtype=str)
         except UnicodeDecodeError:
             sheet = pd.read_csv(path, encoding='gbk', dtype=str)
-        texts |= set(sheet['text'].fillna('').str.strip())
+        texts |= set(sheet['text'].fillna('').str.strip())  # 并集
     return texts
 
 
@@ -59,7 +59,7 @@ def out_of_fold_probs(frame, labels, conf, device, folds):
     splitter = StratifiedKFold(n_splits=folds, shuffle=True, random_state=conf.seed)
     probs = np.zeros((len(frame), len(labels)), dtype=np.float64)
     for fold, (train_index, holdout_index) in enumerate(splitter.split(frame['text'], frame['label']), start=1):
-        part = frame.iloc[train_index]
+        part = frame.iloc[train_index]  # 这里也是左三右三，形式跟后面量化部分是一样的
         fit, early = train_test_split(part, test_size=0.1, stratify=part['label'], random_state=conf.seed)
         holdout = frame.iloc[holdout_index]
         set_seed(conf.seed)

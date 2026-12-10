@@ -21,12 +21,13 @@ def out_of_fold_probs(frame, labels, conf, style_features=False):
     probs = np.zeros((len(frame), len(labels)), dtype=np.float64)
     scores = []
     for fold, (train_index, holdout_index) in enumerate(folds.split(frame['text'], frame['label']), start=1):
-        train = frame.iloc[train_index]
-        holdout = frame.iloc[holdout_index]
+        # 左三右三，一一对应，标签就是分层依据，从FOLD1开始打印
+        train = frame.iloc[train_index]  # 按照得到的标签取训练样本
+        holdout = frame.iloc[holdout_index]  # 按照得到的index折数预测
         model = build_model(conf, style_features=style_features)
         model.fit(train['text'], train['label'])
         fold_probs = linear_proba(model, holdout['text'], labels)
-        probs[holdout_index] = fold_probs
+        probs[holdout_index] = fold_probs  # 得到的概率填回矩阵
         score = metrics_from_probs(holdout['label'], fold_probs, labels)['macro_f1']
         scores.append(score)
         print(f'Fold {fold}/{conf.cv_folds}: Macro-F1 {score:.4f}')
@@ -35,7 +36,7 @@ def out_of_fold_probs(frame, labels, conf, style_features=False):
 
 def suspected_label_errors(frame, probs, labels, threshold):
     """
-    模型在没见过这条样本时，给它的标注标签的概率低于 threshold，
+    模型在没见过这条样本时，给它的标注标签的概率低于 threshold，这里定了是0.1，
     并且另一个类别的概率很高——这些样本优先人工复查，可能是标错或本身有歧义
     """
     label_index = {label: index for index, label in enumerate(labels)}
@@ -59,12 +60,16 @@ def review_sheet(frame, suspects):
     """
     split_of = dict(zip(frame['text'], frame['split']))
     sheet = suspects[['text', 'label', 'predicted', 'prob_of_label']].copy()
+    # 这里跟上面就是顺下来的
     sheet.insert(0, 'split', [split_of[text] for text in sheet['text']])
     sheet['new_label'] = ''
     return sheet
 
 
 def main(argv=None):
+    """
+    这里用了前面的命令行参数
+    """
     conf = Config()
     parser = argparse.ArgumentParser(description='Cross-validated LR: score spread and suspected label errors')
     parser.add_argument('--style', action='store_true', help='add the handcrafted style features')
@@ -74,11 +79,12 @@ def main(argv=None):
     args = parser.parse_args(argv)
     names = ('train', 'val', 'test') if args.all_splits else ('train', 'val')
     try:
-        paths = require_splits(*names)
-        labels = read_labels()
+        paths = require_splits(*names)  # 按名字查文件
+        labels = read_labels()  # 按标签顺序读
     except FileNotFoundError as error:
         print(error, file=sys.stderr)
         return 1
+    # 下面就是拼表，打分，保存那一套，这里也是为了好看，写的很复杂
     frame = pd.concat([load_split(path).assign(split=name) for name, path in zip(names, paths)], ignore_index=True)
     scope = '+'.join(names)
     note = 'test is included for the label audit only' if args.all_splits else 'test.csv is not used'
@@ -96,7 +102,7 @@ def main(argv=None):
           f'{len(suspects)} rows ({share:.2%})')
     if len(suspects):
         print(suspects.head(15).to_string(index=False, max_colwidth=40))
-    if args.all_splits:
+    if args.all_splits:  # 这里是动了测试集
         sheet = review_sheet(frame, suspects)
         review_path = conf.model_dir / 'label_review.csv'
         sheet.to_csv(review_path, index=False, encoding='utf-8-sig')

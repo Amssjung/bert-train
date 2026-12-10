@@ -134,18 +134,19 @@ def load_fixes(path, labels):
         return {}
     try:
         sheet = pd.read_csv(path, encoding='utf-8-sig', dtype=str)
-    except UnicodeDecodeError:
+    except UnicodeDecodeError:  # 如果失败就换成gbk解码
         sheet = pd.read_csv(path, encoding='gbk', dtype=str)
-    if not {'text', 'new_label'} <= set(sheet.columns):
+    if not {'text', 'new_label'} <= set(sheet.columns):  # 保证列名正确
         raise ValueError(f'{path} needs the columns text and new_label')
-    sheet = sheet.fillna('')
-    sheet['text'] = sheet['text'].str.strip()
+    sheet = sheet.fillna('')  # 空值转成空字符串
+    sheet['text'] = sheet['text'].str.strip()  # 去空格转字符
     sheet['new_label'] = sheet['new_label'].str.strip()
-    sheet = sheet[sheet['new_label'] != '']
+    sheet = sheet[sheet['new_label'] != '']  # 如果是空就丢掉，因为不改，这里只要不是空的
     invalid = sorted(set(sheet['new_label']) - set(labels) - {'drop'})
-    if invalid:
+    # 看有没有不在真实标签中的新添加标签
+    if invalid:  # 保证改后标签不变
         raise ValueError(f'{path} has unknown new_label values {invalid}; use one of {labels} or drop')
-    return dict(zip(sheet['text'], sheet['new_label']))
+    return dict(zip(sheet['text'], sheet['new_label']))  # 打包成字典，唯一匹配不会出错
 
 
 def apply_fixes(frame, fixes):
@@ -154,12 +155,14 @@ def apply_fixes(frame, fixes):
     """
     if not fixes:
         return frame, {'relabelled': 0, 'dropped': 0}
-    new = frame['text'].map(fixes)
-    dropped = new == 'drop'
+    new = frame['text'].map(fixes)  # 按文本去改后的字典fixes里查标签
+    dropped = new == 'drop'  # 匹配赋值，确定要删的样本
     relabelled = new.notna() & ~dropped & (new != frame['label'])
+    # .notna表示去掉没出现在修改表里的样本，~dropped表示去掉要删的样本，
+    # 后面是新标签和原标签不一样的样本，原标签是数据里的，确保是更改，这里是and
     fixed = frame.copy()
-    fixed.loc[relabelled, 'label'] = new[relabelled]
-    fixed = fixed.loc[~dropped].reset_index(drop=True)
+    fixed.loc[relabelled, 'label'] = new[relabelled]  # 按标签索引取出来赋新标签
+    fixed = fixed.loc[~dropped].reset_index(drop=True)  # drop的提出来丢掉
     return fixed, {'relabelled': int(relabelled.sum()), 'dropped': int(dropped.sum())}
 
 
@@ -195,7 +198,7 @@ def profile_payload(raw, cleaned, clean_stats, parts):
         "share_longer_than": {
             str(limit): float((cleaned["text_length"] > limit).mean())
             for limit in (126, 254, 510)
-        },
+        },  # 找字符长度过长的比例
         # 126/254/510 是 max_length 128/256/512 去掉 [CLS] [SEP] 后能放下的字数
         "split_sizes": {
             "train": int(len(train)),
@@ -215,10 +218,10 @@ def write_outputs(conf, cleaned, conflicts, parts, payload, original_test=None):
     columns = ['text', 'label']
     cleaned[columns].to_csv(conf.processed_dir / 'clean.csv', index=False)
     train, val, test = parts
-    original_path = conf.processed_dir / 'test_original.csv'
+    original_path = conf.processed_dir / 'test_original.csv'  # 标签改动之前的测试集
     if original_test is not None:
         original_test[columns].to_csv(original_path, index=False)
-    elif original_path.exists():
+    elif original_path.exists():  # 如果改了标签还有之前的测试，就删掉
         original_path.unlink()
     train[columns].to_csv(conf.processed_dir / "train.csv", index=False)
     val[columns].to_csv(conf.processed_dir / "val.csv", index=False)
@@ -233,7 +236,7 @@ def write_outputs(conf, cleaned, conflicts, parts, payload, original_test=None):
 
 def print_report(raw, cleaned, clean_stats, payload, labels):
     """
-    打印数据
+    打印数据，这里纯是为了清晰好看，看起来一大堆东西，不重要
     """
     print(cleaned[['text', 'label']].head())
     print(f'\nTotal number of rows:{len(raw)}')
@@ -304,7 +307,7 @@ def main():
     if unknown:
         print(f'Unexpected labels: {unknown}', file=sys.stderr)
         return 1
-    fixes = {}
+    fixes = {}  # 改标签和洗标签在这里的判断类似
     for fixes_path in conf.fixes_paths():
         try:
             round_fixes = load_fixes(fixes_path, labels)
@@ -321,10 +324,10 @@ def main():
     original_test = None
     fix_stats = {}
     if fixes:
-        original_test = parts[2]
+        original_test = parts[2]  # 别对错了，这里是train，val，test
         fixed_parts = []
         for name, part in zip(('train', 'val', 'test'), parts):
-            part, fix_stats[name] = apply_fixes(part, fixes)
+            part, fix_stats[name] = apply_fixes(part, fixes)  # 如果要改那就换新
             fixed_parts.append(part)
         parts = tuple(fixed_parts)
         cleaned, _ = apply_fixes(cleaned, fixes)
@@ -338,4 +341,4 @@ def main():
 
 
 if __name__ == '__main__':
-    raise SystemExit(main())
+    raise SystemExit(main())  # return 1 退出 0 go

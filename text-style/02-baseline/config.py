@@ -19,5 +19,5 @@ class Config:
         self.max_features = 50000
         self.C = 4.0
         self.cv_folds = 5
-        self.suspect_threshold = 0.1
+        self.suspect_threshold = 0.1  # 模型没见过样本，标注类别的概率低于这个值就放到错误文件里，因为低的夸张
         self.review_threshold = 0.2  # --all-splits 的人工复查表放宽一些，大约 5% 的样本

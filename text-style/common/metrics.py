@@ -58,7 +58,7 @@ def top_confusions(metrics, k=5):
         for i in range(len(labels))
         for j in range(len(labels))
         if i != j and matrix[i, j] > 0
-    ]
+    ]  # 混淆矩阵双重循环来找非对角线
     return sorted(pairs, key=lambda item: item[2], reverse=True)[:k]
 
 
@@ -68,10 +68,10 @@ def bootstrap_macro_f1(y_true, y_pred, labels, n_rounds=1000, seed=42):
     """
     y_true = np.asarray(y_true)
     y_pred = np.asarray(y_pred)
-    rng = np.random.default_rng(seed)
+    rng = np.random.default_rng(seed)  # 独立的随机数
     scores = []
     for _ in range(n_rounds):
-        index = rng.integers(0, len(y_true), len(y_true))
+        index = rng.integers(0, len(y_true), len(y_true))  # 有放回抽样
         scores.append(f1_score(y_true[index], y_pred[index], labels=list(labels), average='macro', zero_division=0))
     low, high = np.percentile(scores, [2.5, 97.5])
     return float(low), float(high)

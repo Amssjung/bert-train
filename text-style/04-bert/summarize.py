@@ -8,8 +8,12 @@ from common.io import ROOT, read_json
 
 
 def load_runs(runs_dir):
+    """
+    扫目录拼表
+    """
     runs = []
     for metrics_path in sorted(runs_dir.glob('*/val_metrics.json')):
+        # 匹配一层子目录
         folder = metrics_path.parent
         args = read_json(folder / 'train_args.json')
         test_path = folder / 'test_metrics.json'

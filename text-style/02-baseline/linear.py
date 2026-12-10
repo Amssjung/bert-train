@@ -30,8 +30,8 @@ def build_model(conf, style_features=False):
         features = FeatureUnion([
             ('tfidf', vectorizer),
             ('style', Pipeline([('extract', StyleFeatures()), ('scale', StandardScaler())])),
-        ])
-    else:
+        ])  # 包中的类功能，意思是前面给名称，后面给转换器，pipeline是打包成按顺序执行的流程
+    else:  # 不加风格特征就正常走模型
         features = vectorizer
     classifier = LogisticRegression(
         C=conf.C,
@@ -44,6 +44,10 @@ def build_model(conf, style_features=False):
 
 
 def parse_args(conf):
+    """
+    这里是自己定义参数，通过命令行传入，其实不写也行
+    就手动调参加参也可以，但这个在维护的时候可能会好一些
+    """
     parser = argparse.ArgumentParser(description='TF-IDF + logistic regression baseline')
     parser.add_argument('--style', action='store_true',
                         help='add the 13 handcrafted style features (lowered val Macro-F1 on zh.csv)')
@@ -52,6 +56,9 @@ def parse_args(conf):
 
 
 def main():
+    """
+    这里就是一套流程，拿到数据，定义模型，训练，预测，打分，保存
+    """
     conf = Config()
     args = parse_args(conf)
     conf.C = args.C

@@ -44,6 +44,9 @@ def parse_args(conf):
 
 
 def evaluate_probs(model, tokenizer, frame, conf, device):
+    """
+    概率计算
+    """
     settings = {'max_length': conf.max_length, 'truncation': conf.truncation, 'head_ratio': conf.head_ratio}
     with torch.autocast(device_type=device.type, dtype=torch.float16, enabled=conf.amp and device.type == 'cuda'):
         return predict_proba(model, tokenizer, frame['text'], settings, device, batch_size=conf.eval_batch_size)
@@ -63,9 +66,9 @@ def train_one_epoch(model, loader, criterion, optimizer, scheduler, scaler, fgm,
         with torch.autocast(device_type=device.type, dtype=torch.float16, enabled=use_amp):
             logits = model(**batch).logits
         loss = criterion(logits.float(), labels)
-        scaler.scale(loss).backward()
+        scaler.scale(loss).backward()  # 有关AMP，写法有些许差别而已，流程不变
         if fgm is not None:
-            fgm.attack()
+            fgm.attack()  # 有对抗的话在对抗上也作一次传播
             with torch.autocast(device_type=device.type, dtype=torch.float16, enabled=use_amp):
                 adv_logits = model(**batch).logits
             scaler.scale(criterion(adv_logits.float(), labels)).backward()
@@ -73,8 +76,8 @@ def train_one_epoch(model, loader, criterion, optimizer, scheduler, scaler, fgm,
         scaler.unscale_(optimizer)
         torch.nn.utils.clip_grad_norm_(model.parameters(), conf.max_grad_norm)
         scaler.step(optimizer)
-        scaler.update()
-        scheduler.step()
+        scaler.update()  # 跟梯度相关，看梯度是否超出限制，没超过就step，超过就只更新优化器
+        scheduler.step()  # 参数更新完了之后调学习率
         optimizer.zero_grad(set_to_none=True)
         total_loss += loss.item()
     return total_loss / max(1, len(loader))
@@ -87,18 +90,19 @@ def fine_tune(model, tokenizer, train, val, labels, conf, device):
     weights = class_weights(train, labels).to(device) if conf.class_weights else None
     criterion = torch.nn.CrossEntropyLoss(weight=weights, label_smoothing=conf.label_smoothing)
     no_decay = ('bias', 'LayerNorm.weight', 'layer_norm.weight')
+    # 这里表示这些参数不做权重衰减，基本上是Bert的层归一化
     groups = [
         {'params': [p for n, p in model.named_parameters() if not any(k in n for k in no_decay)],
          'weight_decay': conf.weight_decay},
         {'params': [p for n, p in model.named_parameters() if any(k in n for k in no_decay)],
          'weight_decay': 0.0},
-    ]
+    ]  # 找到上述定义的无衰减参数
     optimizer = torch.optim.AdamW(groups, lr=conf.lr)
     total_steps = max(1, conf.epochs * len(loader))
     scheduler = get_linear_schedule_with_warmup(optimizer, int(total_steps * conf.warmup_ratio), total_steps)
     scaler = torch.amp.GradScaler('cuda', enabled=conf.amp and device.type == 'cuda')
     fgm = FGM(model, epsilon=conf.fgm_epsilon) if conf.fgm_epsilon > 0 else None
-
+    # 下面初始化指标，训练算损失，概率，打分，保存，找最佳模型...
     best = {'macro_f1': -1.0}
     best_state, best_probs = None, None
     history, stale = [], 0

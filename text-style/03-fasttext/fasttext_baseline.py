@@ -30,7 +30,7 @@ def write_labeled_file(frame, path):
 def predict_labels(model, texts):
     """
     先分字，然后给模型预测，得到预测标签，然后换掉__label__
-    直接调底层的 model.f.predict：fasttext 0.9.x 的 model.predict 在 NumPy 2 下会报 copy=False 的错
+    直接调底层的 model.f.predict
     """
     predictions = []
     for text in texts:
@@ -66,8 +66,8 @@ def main():
     val = load_split(val_path)
     with tempfile.TemporaryDirectory() as directory:
         labeled = Path(directory) / 'train.txt'
-        write_labeled_file(train, labeled)
-        model = train_model(labeled, conf)
+        write_labeled_file(train, labeled)  # 这部分是建一个临时文件
+        model = train_model(labeled, conf)  # 让fasttext来训练
     conf.model_dir.mkdir(parents=True, exist_ok=True)
     model.save_model(str(conf.model_path))
     prediction = predict_labels(model, val['text'])

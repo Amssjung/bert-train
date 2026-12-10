@@ -10,7 +10,7 @@ MODAL_PARTICLES = set('吧呢啊嘛呀哦哈啦嘞咯噢哇呗')
 PRONOUNS = set('我你您咱俺他她它')
 SENTENCE_END = re.compile(r'[。！？!?；;\n]+')
 
-FEATURE_NAMES = (
+FEATURE_NAMES = (  # 接下面那个函数的返回值
     'log_length',
     'zh_punct_ratio',
     'ascii_punct_ratio',

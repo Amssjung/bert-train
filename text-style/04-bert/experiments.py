@@ -25,6 +25,10 @@ PRESETS = {
 
 
 def main():
+    """
+    这里是每次跑一个情况，然后从上往下依次添加条件，依次跑
+    :return:
+    """
     parser = argparse.ArgumentParser(
         description='Run preset experiments over several seeds. Unknown options are passed to train.py.'
     )
@@ -35,8 +39,8 @@ def main():
         for seed in args.seeds:
             command = [sys.executable, str(HERE / 'train.py'), '--name', preset, '--seed', str(seed), *PRESETS[preset], *extra]
             print('\n$ ' + ' '.join(command), flush=True)
-            result = subprocess.run(command, cwd=HERE)
-            if result.returncode != 0:
+            result = subprocess.run(command, cwd=HERE)  # 等子进程结束
+            if result.returncode != 0:  # 报错
                 print(f'{preset} seed {seed} failed with exit code {result.returncode}', file=sys.stderr)
                 return result.returncode
     print('\nDone. Compare with `python summarize.py`.')

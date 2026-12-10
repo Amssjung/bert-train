@@ -22,7 +22,7 @@ class Config:
         self.epochs = 15
         self.patience = 3
         self.batch_size = 64
-        self.lr = 1e-3  # LSTM 从头训练，老师案例里的 5e-5 太小
+        self.lr = 1e-3  # LSTM 从头训练
         self.eval_batch_size = 128
         # 基准测试
         self.latency_samples = 100
